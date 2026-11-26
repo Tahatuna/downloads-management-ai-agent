@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Downloads</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" aria-label="Library and folders">
+    <div class="brand"><span class="mark" aria-hidden="true"></span>Downloads</div>
+    <ul id="lib-nav" class="tree"></ul>
+    <div class="side-head">
+      <h2>Folders</h2>
+      <button type="button" id="new-folder" class="icon" aria-label="New folder" title="New folder">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9"/></svg>
+      </button>
+    </div>
+    <ul id="tree" class="tree"></ul>
+    <div class="side-head">
+      <h2>Lists</h2>
+      <button type="button" id="new-list" class="icon" aria-label="New list" title="New list">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9"/></svg>
+      </button>
+    </div>
+    <ul id="lists" class="tree"></ul>
+    <p id="lists-empty" class="hint">Make a list, then drag items onto it. A list only links to them; files stay in their folders.</p>
+    <div id="tags-head" class="side-head"><h2>Tags</h2></div>
+    <div id="tags" class="tag-cloud"></div>
+    <p class="hint">Drag items onto a folder to move them, onto a list to add them.</p>
+    <div id="queue" class="queue" role="status" hidden><span class="pulse" aria-hidden="true"></span><span id="queue-text"></span></div>
+  </aside>
+
+  <main>
+    <div class="view-head">
+      <div class="view-titles">
+        <p id="view-path" class="crumbs"></p>
+        <h1 id="view-title">All downloads</h1>
+      </div>
+      <button type="button" id="play-list" class="primary" hidden>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path class="fill" d="M5 3.2v9.6a.5.5 0 0 0 .77.42l7.3-4.8a.5.5 0 0 0 0-.84l-7.3-4.8A.5.5 0 0 0 5 3.2z"/></svg>
+        <span>Play list</span>
+      </button>
+      <button type="button" id="open-folder" class="soft" aria-label="Show in Finder">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h2.6l1.4 1.5h5A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5z"/></svg>
+        <span>Show in Finder</span>
+      </button>
+    </div>
+
+    <form id="add-form" class="add">
+      <label for="list" class="sr">Songs or links to download</label>
+      <textarea id="list" rows="2" maxlength="151000"></textarea>
+      <div class="add-bar">
+        <div class="seg" role="group" aria-label="Download as">
+          <button type="button" data-add-kind="audio" aria-pressed="true">MP3</button>
+          <button type="button" data-add-kind="video" aria-pressed="false">Video</button>
+        </div>
+        <label class="inline" id="quality-wrap" hidden>
+          <span class="sr">Video quality</span>
+          <select id="quality">
+            <option value="1080">Best (up to 1080p)</option>
+            <option value="720">720p</option>
+            <option value="480">480p</option>
+            <option value="360">360p</option>
+          </select>
+        </label>
+        <span id="add-result" class="muted" role="status"></span>
+        <button type="submit" class="primary" id="add-button">Add to queue</button>
+      </div>
+    </form>
+
+    <section class="library" aria-labelledby="view-title">
+      <div class="toolbar">
+        <div class="seg" role="group" aria-label="Show">
+          <button type="button" data-type="all" aria-pressed="true">All <span class="n" id="n-all"></span></button>
+          <button type="button" data-type="audio" aria-pressed="false">Music <span class="n" id="n-audio"></span></button>
+          <button type="button" data-type="video" aria-pressed="false">Videos <span class="n" id="n-video"></span></button>
+        </div>
+        <span id="summary" class="muted"></span>
+        <label class="sort"><span class="sr">Order</span>
+          <select id="sort" aria-label="Order">
+            <option value="default" id="sort-default">Newest first</option>
+            <option value="rating">Rating, high to low</option>
+          </select>
+        </label>
+        <div class="search">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
+          <input id="filter" type="search" placeholder="Search" aria-label="Search this view">
+        </div>
+      </div>
+      <p id="state" class="empty"></p>
+      <table id="tracks" hidden>
+        <thead><tr><th class="c-kind"><span class="sr">Picture</span></th><th>Name</th><th class="c-rate">Rating</th><th class="c-fmt">Format</th><th class="c-len num">Length</th><th class="c-menu"><span class="sr">Actions</span></th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </section>
+  </main>
+</div>
+
+<div id="player" hidden>
+  <span id="np-art" class="np-art" aria-hidden="true"></span>
+  <span class="np-text"><span id="now-playing"></span><span id="np-queue"></span></span>
+  <button type="button" id="prev" class="icon" aria-label="Previous">
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path class="fill" d="M12 3.6v8.8a.5.5 0 0 1-.78.42L5 8.42a.5.5 0 0 1 0-.84l6.22-4.4a.5.5 0 0 1 .78.42z"/><path d="M3.5 3.5v9"/></svg>
+  </button>
+  <button type="button" id="next" class="icon" aria-label="Next">
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path class="fill" d="M4 3.6v8.8a.5.5 0 0 0 .78.42L11 8.42a.5.5 0 0 0 0-.84L4.78 3.18A.5.5 0 0 0 4 3.6z"/><path d="M12.5 3.5v9"/></svg>
+  </button>
+  <button type="button" id="repeat" class="icon repeat-btn" data-repeat></button>
+  <audio id="audio" controls preload="none"></audio>
+  <button type="button" id="open-np" class="soft" aria-label="Open the player with visualizer">
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 9.5v-3M5.5 12V4M8.5 10.5v-5M11.5 13V3M14 9V7"/></svg>
+    <span>Player</span>
+  </button>
+  <button type="button" id="close-player" class="icon" aria-label="Close player">✕</button>
+</div>
+
+<div id="toast" role="status" hidden></div>
+<div id="row-menu" class="menu" role="menu" hidden></div>
+
+<dialog id="video-dialog" class="wide">
+  <div class="video-wrap">
+    <div class="video-head">
+      <h3 id="video-title"></h3><span id="video-queue" class="muted"></span>
+      <button type="button" class="icon repeat-btn" data-repeat></button>
+      <button type="button" id="video-prev" class="icon" aria-label="Previous">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path class="fill" d="M12 3.6v8.8a.5.5 0 0 1-.78.42L5 8.42a.5.5 0 0 1 0-.84l6.22-4.4a.5.5 0 0 1 .78.42z"/><path d="M3.5 3.5v9"/></svg>
+      </button>
+      <button type="button" id="video-next" class="icon" aria-label="Next">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path class="fill" d="M4 3.6v8.8a.5.5 0 0 0 .78.42L11 8.42a.5.5 0 0 0 0-.84L4.78 3.18A.5.5 0 0 0 4 3.6z"/><path d="M12.5 3.5v9"/></svg>
+      </button>
+      <button type="button" class="icon" data-close aria-label="Close">✕</button>
+    </div>
+    <video id="video" controls preload="metadata"></video>
+  </div>
+</dialog>
+
+<dialog id="np-dialog" class="np" aria-label="Player">
+  <div class="np-top">
+    <span id="np-list" class="np-list"></span>
+    <div class="seg np-modes" role="group" aria-label="Visualizer">
+      <button type="button" data-viz="bars" aria-pressed="true">Bars</button>
+      <button type="button" data-viz="wave" aria-pressed="false">Wave</button>
+      <button type="button" data-viz="ring" aria-pressed="false">Ring</button>
+    </div>
+    <button type="button" class="icon np-close" data-close aria-label="Close the player (music keeps playing)" title="Close (music keeps playing)">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+    </button>
+  </div>
+  <div class="np-main">
+    <div class="np-stage">
+      <canvas id="viz" aria-hidden="true"></canvas>
+      <div id="np-cover" class="np-cover"></div>
+    </div>
+    <div class="np-side">
+      <h2 id="np-title"></h2>
+      <p id="np-meta" class="muted"></p>
+      <div id="np-rate-slot" class="np-rate"></div>
+      <p id="np-bpm" class="np-bpm" aria-live="off"></p>
+      <div class="np-seek">
+        <span id="np-cur" class="num">0:00</span>
+        <input id="np-pos" type="range" min="0" max="0" step="1" value="0" aria-label="Position">
+        <span id="np-dur" class="num">0:00</span>
+      </div>
+      <div class="np-controls">
+        <button type="button" id="np-prev" class="icon" aria-label="Previous">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path class="fill" d="M12 3.6v8.8a.5.5 0 0 1-.78.42L5 8.42a.5.5 0 0 1 0-.84l6.22-4.4a.5.5 0 0 1 .78.42z"/><path d="M3.5 3.5v9"/></svg>
+        </button>
+        <button type="button" id="np-toggle" class="np-play" aria-label="Pause"></button>
+        <button type="button" id="np-next" class="icon" aria-label="Next">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path class="fill" d="M4 3.6v8.8a.5.5 0 0 0 .78.42L11 8.42a.5.5 0 0 0 0-.84L4.78 3.18A.5.5 0 0 0 4 3.6z"/><path d="M12.5 3.5v9"/></svg>
+        </button>
+        <button type="button" class="icon repeat-btn" data-repeat></button>
+      </div>
+      <label class="np-vol"><span class="sr">Volume</span>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 6v4h2.5l3.5 3V3L5 6z"/><path d="M11 5.5a3.5 3.5 0 0 1 0 5"/></svg>
+        <input id="np-volume" type="range" min="0" max="1" step="0.01" value="1">
+      </label>
+      <h3 class="np-next-head">Up next</h3>
+      <ol id="np-queue-list" class="np-queue"></ol>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="info-dialog" class="info" aria-labelledby="info-title">
+  <div class="info-wrap">
+    <div id="info-art" class="info-art"></div>
+    <div class="info-body">
+      <div class="info-head">
+        <h3 id="info-title"></h3>
+        <button type="button" class="icon" data-close aria-label="Close">✕</button>
+      </div>
+      <p id="info-source-title" class="muted"></p>
+      <dl id="info-facts" class="facts"></dl>
+      <div id="info-rating" class="rating-edit">
+        <span class="rating-label">Rating</span>
+        <span id="info-rate-slot"></span>
+        <span id="info-rate-text" class="muted"></span>
+        <button type="button" id="info-rate-down" class="icon" aria-label="Lower the rating by 1" title="Lower by 1">−</button>
+        <button type="button" id="info-rate-clear" class="link">Clear</button>
+      </div>
+      <div class="tags-edit">
+        <label for="tag-input">Tags</label>
+        <div id="tag-box" class="tag-box">
+          <span id="tag-chips"></span>
+          <input id="tag-input" list="tag-suggestions" maxlength="40" autocomplete="off" placeholder="Add a tag, then Enter">
+        </div>
+        <datalist id="tag-suggestions"></datalist>
+        <p class="error" id="tag-error" role="alert"></p>
+      </div>
+      <div class="actions">
+        <button type="button" id="info-lists">Add to list…</button>
+        <button type="button" id="info-play" class="primary">Play</button>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="name-dialog">
+  <form method="dialog">
+    <h3 id="name-title">Rename</h3>
+    <label for="name-input" id="name-label">Name</label>
+    <div class="suffix-input"><input id="name-input" required maxlength="150"><span id="name-suffix"></span></div>
+    <p class="error" role="alert"></p>
+    <div class="actions"><button type="button" data-close>Cancel</button><button value="ok" class="primary" id="name-ok">Save</button></div>
+  </form>
+</dialog>
+
+<dialog id="move-dialog">
+  <form method="dialog">
+    <h3 id="move-title">Move to…</h3>
+    <label for="move-select" id="move-label">Folder</label>
+    <select id="move-select"></select>
+    <p class="error" role="alert"></p>
+    <div class="actions"><button type="button" data-close>Cancel</button><button value="ok" class="primary" id="move-ok">Move</button></div>
+  </form>
+</dialog>
+
+<dialog id="url-dialog">
+  <form method="dialog">
+    <h3>Download from a link</h3>
+    <p class="muted" id="url-query"></p>
+    <label for="url-input">Page URL (YouTube, SoundCloud, Bandcamp…)</label>
+    <input id="url-input" type="url" required maxlength="2000" placeholder="https://">
+    <p class="error" role="alert"></p>
+    <div class="actions"><button type="button" data-close>Cancel</button><button value="ok" class="primary">Download</button></div>
+  </form>
+</dialog>
+
+<dialog id="delete-dialog">
+  <form method="dialog">
+    <h3 id="delete-title">Remove</h3>
+    <p id="delete-what"></p>
+    <label class="check" id="delete-file-row"><input type="checkbox" id="delete-file" checked> Also move the file to the Trash</label>
+    <p class="error" role="alert"></p>
+    <div class="actions"><button type="button" data-close>Cancel</button><button value="ok" class="danger-btn">Remove</button></div>
+  </form>
+</dialog>
+</body>
+</html>

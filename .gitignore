@@ -1,0 +1,29 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.coverage
+build/
+dist/
+
+# Library database, thumbnails, logs, backups and pid file
+/data/
+
+# Downloaded media, in case a library folder is placed inside the project
+*.mp3
+*.mp4
+*.m4a
+*.webm
+*.part
+
+# Local settings and secrets
+.env
+.env.*
+.claude/settings.local.json
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/

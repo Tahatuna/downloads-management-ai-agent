@@ -1,0 +1,84 @@
+#!/bin/bash
+# Server control and the short commands an AI agent (or you) uses; see README for each command.
+# Usage: musicctl open | start | stop | restart | status-server | add | wait | status | logs
+# One uvicorn process on 127.0.0.1 only; the download thread sleeps while idle.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+PORT="${MUSICDL_PORT:-8766}"
+URL="http://127.0.0.1:${PORT}"
+PY="$ROOT/.venv/bin/python"
+RUN_DIR="${MUSICDL_DATA_DIR:-$ROOT/data}"
+PIDFILE="$RUN_DIR/server.pid"
+OUT="$RUN_DIR/logs/server.out"
+
+healthy() { curl -sf -m 2 "$URL/healthz" >/dev/null 2>&1; }
+pid_alive() { [[ -f "$PIDFILE" ]] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; }
+
+ensure_env() {
+  if ! command -v ffmpeg >/dev/null 2>&1; then
+    echo "ffmpeg is required for mp3 conversion: brew install ffmpeg" >&2
+    exit 1
+  fi
+  if [[ ! -x "$PY" ]]; then
+    echo "Creating the Python environment (one time)…"
+    python3 -m venv "$ROOT/.venv"
+    "$PY" -m pip install -q --disable-pip-version-check -e "$ROOT[dev]"
+  fi
+}
+
+start() {
+  if healthy; then return 0; fi
+  if lsof -nP -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1; then
+    echo "Port $PORT is used by another program. Set MUSICDL_PORT to use another port." >&2
+    return 1
+  fi
+  ensure_env
+  mkdir -p "$RUN_DIR/logs"
+  chmod 700 "$RUN_DIR"
+  echo "--- start $(date '+%F %T')" >> "$OUT"
+  cd "$ROOT"
+  nohup "$PY" -m uvicorn musicdl.api:app --host 127.0.0.1 --port "$PORT" \
+        --no-access-log --log-level warning --timeout-graceful-shutdown 5 >> "$OUT" 2>&1 &
+  echo $! > "$PIDFILE"
+  for _ in $(seq 1 40); do
+    if healthy; then echo "Running at $URL"; return 0; fi
+    if ! pid_alive; then break; fi
+    sleep 0.5
+  done
+  echo "The server did not start. Last lines of $OUT:" >&2
+  tail -n 20 "$OUT" >&2
+  return 1
+}
+
+stop() {
+  local pid=""
+  if pid_alive; then pid="$(cat "$PIDFILE")"; fi
+  if [[ -z "$pid" ]]; then echo "Not running"; rm -f "$PIDFILE"; return 0; fi
+  kill -TERM "$pid"
+  for _ in $(seq 1 20); do kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
+  kill -0 "$pid" 2>/dev/null && kill -KILL "$pid"
+  rm -f "$PIDFILE"
+  echo "Stopped"
+}
+
+cli() { cd "$ROOT" && "$PY" -m musicdl.cli "$@"; }
+
+case "${1:-}" in
+  open) start && { command -v open >/dev/null && open "$URL" || xdg-open "$URL"; } ;;
+  start) start ;;
+  stop) stop ;;
+  restart) stop; start ;;
+  status-server) if healthy; then echo "Running at $URL"; else echo "Not running"; fi ;;
+  add) shift; flags=()
+       while [[ "${1:-}" == --* ]]; do
+         if [[ "$1" == "--quality" ]]; then flags+=("$1" "${2:-}"); shift 2; else flags+=("$1"); shift; fi
+       done
+       [[ $# -eq 1 ]] || { echo "usage: musicctl add [--video [--quality 360|480|720|1080]] FILE|-" >&2; exit 2; }
+       if [[ "$1" != "-" ]]; then file="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"; else file="-"; fi
+       start >/dev/null && cli add "${flags[@]}" "$file" ;;
+  wait) shift; start >/dev/null && cli wait "$@" ;;
+  status) start >/dev/null && cli status ;;
+  logs) tail -f "$RUN_DIR/logs/app.log" ;;
+  *) sed -n '2,10p' "$0"; exit 2 ;;
+esac
